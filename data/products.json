@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-30-sams-cleaning-auto-dips-batch",
+  "version": "2026-11-30-walmart-dairy-eggnog-batch",
   "priceDisclaimer": "Prices are reference prices recorded on the dates shown in the catalog and may change.",
   "categories": [
     "Water",
@@ -7839,6 +7839,52 @@
       "image": "assets/products/sams/sams-166-tostitos-salsa-and-lay-s-dip-variety-pack.webp",
       "active": true,
       "displayOrder": 340
+    },
+    {
+      "id": "walmart-162",
+      "retailer": "Walmart",
+      "retailerKey": "walmart",
+      "category": "Milk & refrigerated",
+      "sourceCategory": "Milk & refrigerated",
+      "subcategory": "Chocolate milk",
+      "brand": "Great Value",
+      "productName": "Great Value 1% Low-fat Chocolate Milk",
+      "variety": "",
+      "packCount": "1 jug",
+      "individualSize": "Half gallon (64 fl. oz.)",
+      "productNumber": "",
+      "price": 2.02,
+      "priceDisplay": "$2.02",
+      "priceAsOf": "2026-11-30",
+      "priceNote": "",
+      "sourceNote": "Walmart listing supplied 2026-11-30",
+      "availability": "",
+      "image": "assets/products/walmart/walmart-162-great-value-1-low-fat-chocolate-milk.webp",
+      "active": true,
+      "displayOrder": 341
+    },
+    {
+      "id": "walmart-163",
+      "retailer": "Walmart",
+      "retailerKey": "walmart",
+      "category": "Milk & refrigerated",
+      "sourceCategory": "Milk & refrigerated",
+      "subcategory": "Eggnog",
+      "brand": "United Dairy",
+      "productName": "United Dairy Eggnog",
+      "variety": "",
+      "packCount": "1 carton",
+      "individualSize": "Quart (32 fl. oz.)",
+      "productNumber": "",
+      "price": 3.78,
+      "priceDisplay": "$3.78",
+      "priceAsOf": "2026-11-30",
+      "priceNote": "",
+      "sourceNote": "Walmart listing supplied 2026-11-30",
+      "availability": "",
+      "image": "assets/products/walmart/walmart-163-united-dairy-eggnog.webp",
+      "active": true,
+      "displayOrder": 342
     }
   ]
 }
