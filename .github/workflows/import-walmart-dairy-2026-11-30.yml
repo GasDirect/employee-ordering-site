@@ -1,0 +1,141 @@
+name: Import Walmart chocolate milk and eggnog (one-time)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-walmart-dairy-2026-11-30.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install image support
+        run: python -m pip install --quiet Pillow pillow-avif-plugin
+      - name: Download Walmart images and add two catalog entries
+        shell: bash
+        run: |
+          python - <<'PY'
+          import io, json, re, urllib.request
+          from pathlib import Path
+          from urllib.parse import urlsplit, urlunsplit
+          from PIL import Image
+          import pillow_avif
+          
+          SOURCE = json.loads(r'''[{"brand":"Great Value","name":"Great Value 1% Low-fat Chocolate Milk","subcategory":"Chocolate milk","packCount":"1 jug","individualSize":"Half gallon (64 fl. oz.)","price":2.02,"image":"https://i5.walmartimages.com/seo/Great-Value-1-Low-fat-Chocolate-Milk-Half-Gallon-Plastic-Jug-64-Fl-Oz_60a8e4d7-ea91-4de6-a815-6f302a80be10.0334a38e315e83d004c0d937063d22d1.jpeg?odnHeight=580&odnWidth=580&odnBg=FFFFFF"},{"brand":"United Dairy","name":"United Dairy Eggnog","subcategory":"Eggnog","packCount":"1 carton","individualSize":"Quart (32 fl. oz.)","price":3.78,"image":"https://i5.walmartimages.com/seo/United-Dairy-Eggnog-Quart_591fe342-1082-4033-ba54-a61afb9c92f8_1.c663faebe7c4fb31e8c287bd115b9ddd.jpeg?odnHeight=580&odnWidth=580&odnBg=FFFFFF"}]''')
+          CATALOG = Path("data/products.json")
+          original = CATALOG.read_text(encoding="utf-8")
+          data = json.loads(original)
+          products = data["products"]
+          previous_count = len(products)
+          next_id = max(int(p["id"].split("-")[1]) for p in products if p.get("retailerKey") == "walmart")
+          next_order = max(p["displayOrder"] for p in products)
+          
+          def norm(v):
+              return " ".join(str(v or "").lower().split())
+          
+          def sig(p):
+              return tuple(norm(p.get(k)) for k in ("retailerKey", "productName", "packCount", "individualSize", "variety"))
+          
+          signatures = {sig(p) for p in products if p.get("active") is not False}
+          created = []
+          for src in SOURCE:
+              next_id += 1
+              next_order += 1
+              item = {
+                  "id":f"walmart-{next_id:03d}",
+                  "retailer":"Walmart",
+                  "retailerKey":"walmart",
+                  "category":"Milk & refrigerated",
+                  "sourceCategory":"Milk & refrigerated",
+                  "subcategory":src["subcategory"],
+                  "brand":src["brand"],
+                  "productName":src["name"],
+                  "variety":"",
+                  "packCount":src["packCount"],
+                  "individualSize":src["individualSize"],
+                  "productNumber":"",
+                  "price":src["price"],
+                  "priceDisplay":"$"+format(src["price"], ".2f"),
+                  "priceAsOf":"2026-11-30",
+                  "priceNote":"",
+                  "sourceNote":"Walmart listing supplied 2026-11-30",
+                  "availability":"",
+                  "image":"",
+                  "active":True,
+                  "displayOrder":next_order
+              }
+              if sig(item) in signatures:
+                  raise SystemExit("Duplicate product already in catalog: "+src["name"])
+              signatures.add(sig(item))
+          
+              slug = re.sub(r"[^a-z0-9]+", "-", item["productName"].lower()).strip("-")
+              path = Path("assets/products/walmart/"+item["id"]+"-"+slug+".webp")
+              u = urlsplit(src["image"])
+              choices = [
+                 src["image"],
+                 urlunsplit((u.scheme,u.netloc,u.path,"odnHeight=400&odnWidth=400&odnBg=FFFFFF","")),
+                 urlunsplit((u.scheme,u.netloc,u.path,"odnHeight=300&odnWidth=300&odnBg=FFFFFF","")),
+                 urlunsplit((u.scheme,u.netloc,u.path,"",""))
+              ]
+              downloaded = False
+              for url in choices:
+                  try:
+                      request=urllib.request.Request(url, headers={
+                          "User-Agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                          "Accept":"image/avif,image/webp,image/jpeg,image/png,*/*;q=0.8",
+                          "Referer":"https://www.walmart.com/"
+                      })
+                      with urllib.request.urlopen(request, timeout=25) as response:
+                          raw = response.read(2500001)
+                      if len(raw)>2500000: raise ValueError("image exceeds size cap")
+                      img=Image.open(io.BytesIO(raw))
+                      img.load()
+                      if min(img.size)<150: raise ValueError("image too small")
+                      img=img.convert("RGBA")
+                      img.thumbnail((480,480),Image.Resampling.LANCZOS)
+                      white=Image.new("RGBA",(512,512),(255,255,255,255))
+                      white.alpha_composite(img,((512-img.width)//2,(512-img.height)//2))
+                      path.parent.mkdir(parents=True,exist_ok=True)
+                      white.convert("RGB").save(path,"WEBP",quality=88,method=5)
+                      item["image"]=path.as_posix()
+                      print("PHOTO "+item["id"]+" : "+str(len(raw))+" bytes; size "+str(img.size))
+                      downloaded=True
+                      break
+                  except Exception as exc:
+                      print("RETRY "+item["id"]+" : "+type(exc).__name__+" "+str(exc)[:160])
+              if not downloaded:
+                  raise SystemExit("FAILED image download for "+item["id"]+"; catalog not changed.")
+              created.append(item)
+          
+          anchor="\n  ]\n}\n"
+          if not original.endswith(anchor):
+              raise SystemExit("Unexpected catalog structure")
+          rows=",\n".join("\n".join("    "+line for line in json.dumps(p,ensure_ascii=False,indent=2).splitlines()) for p in created)
+          updated=re.sub(r'("version": ")[^"]+(")',lambda m:m.group(1)+"2026-11-30-walmart-dairy-eggnog-batch"+m.group(2),original,count=1)
+          updated=updated[:-len(anchor)]+",\n"+rows+anchor
+          post=json.loads(updated)
+          if len(post["products"])!=previous_count+len(created): raise SystemExit("Count mismatch")
+          if len({p["id"] for p in post["products"]})!=len(post["products"]): raise SystemExit("Duplicate ids")
+          if len({p["displayOrder"] for p in post["products"]})!=len(post["products"]): raise SystemExit("Duplicate order")
+          CATALOG.write_text(updated,encoding="utf-8")
+          print("SUCCESS products "+str(previous_count)+" -> "+str(len(post["products"]))+" added "+str(len(created)))
+          PY
+      - name: Validate catalog
+        run: python tools/validate_catalog.py
+      - name: Commit added items and image assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/products.json assets/products/walmart/
+          git diff --cached --check
+          git commit -m "Add Walmart chocolate milk and eggnog with local photos"
+          git push origin HEAD:main
